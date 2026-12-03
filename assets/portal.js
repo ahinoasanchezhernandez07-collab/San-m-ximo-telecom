@@ -550,7 +550,7 @@ async function invoiceTextFromPdf(file,status){
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
  let text='';
- for(let pageNo=1;pageNo<=Math.min(pdf.numPages,5);pageNo++){status.textContent='Leyendo texto de la página '+pageNo+' de '+Math.min(pdf.numPages,5)+'…';const page=await pdf.getPage(pageNo),content=await page.getTextContent();text+=content.items.map(x=>x.str).join(' ')+'\n'}
+ for(let pageNo=1;pageNo<=Math.min(pdf.numPages,5);pageNo++){status.textContent='Leyendo texto de la página '+pageNo+' de '+Math.min(pdf.numPages,5)+'…';const page=await pdf.getPage(pageNo),content=await page.getTextContent();text+=content.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('')+'\n'}
  const hasAmount=!!invoiceParseAmount(text);
  if(text.replace(/\s/g,'').length<40||!hasAmount){
   if(!window.Tesseract)throw new Error('El PDF parece escaneado y no se ha podido cargar el lector OCR. Prueba con una imagen JPG/PNG o introduce el importe manualmente.');
