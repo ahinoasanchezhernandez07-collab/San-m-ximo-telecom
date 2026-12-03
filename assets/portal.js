@@ -469,7 +469,7 @@ function demoInvoiceBuilder(){
   else{valid=false}
   if(!valid){const rows=spend===null?[]:[{label:'Gasto actual',value:spend,display:euro(spend)+'/mes'}];renderSmartReport(result,{title:'Necesitamos personalizar tu propuesta',subtitle:count+' persona(s) · '+lineCount+' línea(s) · '+(hasFibre?'con fibra':'sin fibra')+'. No existe en esta página un precio público confirmado para esa combinación.',rows,summary:'No vamos a inventar una cuota. El equipo puede revisar tu combinación y preparar una oferta a medida.',disclaimer:'Este estudio no es factura fiscal ni contratación. Las tarifas públicas son referencias y deben confirmarse por cobertura y condiciones.'});return}
   const average=year/12,rows=[];if(spend!==null)rows.push({label:'Tu gasto mensual actual',value:spend,display:euro(spend)+'/mes'});rows.push({label:'Media mensual de la propuesta · primer año',value:average,display:euro(average)+'/mes'});rows.push({label:'Cuota después de la promoción',value:normal,display:euro(normal)+'/mes'});
-  let summary='Propuesta: '+title+'. '+(months?'Cuota promocional de '+euro(promo)+'/mes durante '+months+' meses y después '+euro(normal)+'/mes. ':'Cuota de '+euro(normal)+'/mes. ')+'Coste estimado del primer año: '+euro(year)+'.';
+  let summary='Propuesta: '+title+'. '+(months?'Cuota promocional de '+euro(promo)+'/mes durante '+months+' meses y después '+euro(normal)+'/mes. ':'Cuota de '+euro(normal)+'/mes. ')+'Coste estimado del primer año: '+euro(year)+'.';if(window.smartInvoiceExtraction?.amount)summary+=' Importe leído del documento '+window.smartInvoiceExtraction.fileName+': '+euro(window.smartInvoiceExtraction.amount)+' por periodo de '+window.smartInvoiceExtraction.periodMonths+' mes(es); promedio mensual calculado para esta comparación.';
   if(spend!==null){const diff=spend*12-year;summary+=diff>0?' Según el gasto que has indicado, la diferencia estimada sería de '+euro(diff)+' menos en el primer año.':diff<0?' La propuesta supondría '+euro(-diff)+' más en el primer año.':'El gasto anual sería equivalente.'}
   summary+=' Uso declarado: '+usage.options[usage.selectedIndex].text+'.';
   renderSmartReport(result,{title:title,subtitle:count+' persona(s) · '+lineCount+' línea(s) · '+(hasFibre?'fibra 600 Mb':'sin fibra')+'. '+description,rows,summary,disclaimer:'Precios públicos de referencia con IVA incluido; pueden cambiar y están sujetos a cobertura y condiciones. El documento es un presupuesto orientativo, no una factura fiscal, contrato ni oferta vinculante.'});
@@ -511,11 +511,114 @@ function demoEnergyInvoice(){
   if(!Number.isFinite(monthly)||monthly<=0||kwh!==null&&(!Number.isFinite(kwh)||kwh<=0)||offer!==null&&(!Number.isFinite(offer)||offer<0)){toast('Revisa el importe y el consumo introducidos');return}
   const annual=monthly*12,average=kwh===null?null:monthly/kwh,diff=offer===null?null:monthly-offer,rows=[{label:'Gasto actual por mes',value:monthly,display:euro(monthly)+'/mes'},{label:'Gasto estimado en 12 meses',value:annual,display:euro(annual)+'/año'}];
   if(offer!==null)rows.push({label:'Otra oferta indicada',value:offer,display:euro(offer)+'/mes'});
-  let summary='Tu gasto actual equivale a '+euro(annual)+' al año.';
+  let summary='Tu gasto actual equivale a '+euro(annual)+' al año.';if(window.energyInvoiceExtraction?.amount)summary+=' El documento '+window.energyInvoiceExtraction.fileName+' ha aportado un total detectado de '+euro(window.energyInvoiceExtraction.amount)+' por '+window.energyInvoiceExtraction.periodMonths+' mes(es).';if(window.energyInvoiceExtraction?.kwh)summary+=' Consumo detectado: '+window.energyInvoiceExtraction.kwh+' kWh por periodo.';
   if(average!==null)summary+=' El coste medio total que has indicado equivale a '+euro(average)+' por kWh; incluye todos los conceptos de tu recibo y no es el precio puro de la energía.';
   if(diff!==null)summary+=diff>0?' La otra oferta sería '+euro(diff)+'/mes ('+euro(diff*12)+'/año) más económica.':diff<0?' La otra oferta sería '+euro(-diff)+'/mes ('+euro(-diff*12)+'/año) más cara.':'Las dos cantidades mensuales son iguales.';
   renderSmartReport(result,{title:'Tu estudio de '+type,subtitle:'Gasto mensual introducido: '+euro(monthly)+(kwh===null?'':' · Consumo aproximado: '+kwh.toLocaleString('es-ES')+' kWh/mes')+'.',rows,summary,disclaimer:'Informe orientativo elaborado con los datos que has proporcionado. No es una factura fiscal, no sustituye al recibo de tu comercializadora y no utiliza tarifas de energía inventadas. Para comparar ofertas oficiales puedes consultar el comparador de la CNMC.'});
  });
 }
-function initDemoEnhancements(){demoEnhanceReviews();demoInvoiceBuilder();demoEnergyInvoice();demoSpinPhone();initInteractiveVisuals();demoAppointmentRequest()}
+function invoiceParseAmount(text){
+ const lines=String(text||'').replace(/\u00a0/g,' ').split(/\n+/);
+ const amountPattern=/(\d{1,3}(?:[.\s]\d{3})+(?:[,.]\d{2})|\d{1,6}[,.]\d{2})\s*(?:€|eur|euros?)?/gi;
+ const candidates=[];
+ const parse=value=>{let s=String(value).replace(/\s/g,'');if(s.includes(',')&&s.includes('.')){if(s.lastIndexOf(',')>s.lastIndexOf('.'))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'')}else if(s.includes(','))s=s.replace(',','.');return Number(s)};
+ lines.forEach((line,index)=>{
+  let match;amountPattern.lastIndex=0;
+  while((match=amountPattern.exec(line))!==null){
+   const value=parse(match[1]);if(!Number.isFinite(value)||value<=0||value>10000)continue;
+   const near=(lines.slice(Math.max(0,index-1),Math.min(lines.length,index+2)).join(' ')).toLowerCase();
+   let score=0;
+   if(/total\s*(?:a pagar|factura|del recibo|del periodo|a abonar)?|importe\s*(?:total|a pagar)|a pagar|total factura/.test(near))score+=12;
+   if(/€|eur|euros/.test(near))score+=3;
+   if(/base imponible|subtotal|iva|impuesto|descuento|saldo anterior|precio por kwh/.test(near))score-=5;
+   candidates.push({value,score,line:line.trim()});
+  }
+ });
+ candidates.sort((a,b)=>b.score-a.score||(a.value>b.value?1:-1));
+ if(candidates.length&&candidates[0].score>=5)return candidates[0];
+ const all=candidates.filter(x=>x.score>=0).sort((a,b)=>b.value-a.value);
+ return all[0]||null;
+}
+function invoiceParseKwh(text){
+ const lines=String(text||'').replace(/\u00a0/g,' ').split(/\n+/),hits=[];
+ const rx=/(\d{1,6}(?:[.,]\d{1,3})?)\s*(?:kwh|kw·h)/gi;
+ lines.forEach(line=>{let m;rx.lastIndex=0;while((m=rx.exec(line))!==null){const value=Number(m[1].replace(',','.'));if(!Number.isFinite(value)||value<=0||value>100000)continue;const near=line.toLowerCase();let score=0;if(/consumo|energ[ií]a|electricidad|gas|lectura/.test(near))score+=5;if(/potencia|máxima|maxima|contratada/.test(near))score-=5;hits.push({value,score})}});
+ hits.sort((a,b)=>b.score-a.score);return hits[0]||null;
+}
+async function invoiceTextFromPdf(file,status){
+ if(!window.pdfjsLib)throw new Error('No se ha podido cargar el lector PDF. Comprueba tu conexión e inténtalo de nuevo.');
+ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+ let text='';
+ for(let pageNo=1;pageNo<=Math.min(pdf.numPages,5);pageNo++){status.textContent='Leyendo texto de la página '+pageNo+' de '+Math.min(pdf.numPages,5)+'…';const page=await pdf.getPage(pageNo),content=await page.getTextContent();text+=content.items.map(x=>x.str).join(' ')+'\n'}
+ const hasAmount=!!invoiceParseAmount(text);
+ if(text.replace(/\s/g,'').length<40||!hasAmount){
+  if(!window.Tesseract)throw new Error('El PDF parece escaneado y no se ha podido cargar el lector OCR. Prueba con una imagen JPG/PNG o introduce el importe manualmente.');
+  const worker=await Tesseract.createWorker('spa');
+  try{let ocr='';for(let pageNo=1;pageNo<=Math.min(pdf.numPages,2);pageNo++){status.textContent='Aplicando lectura OCR a la página '+pageNo+'…';const page=await pdf.getPage(pageNo),viewport=page.getViewport({scale:1.55}),canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;const result=await worker.recognize(canvas);ocr+='\n'+result.data.text;canvas.width=1;canvas.height=1}if(invoiceParseAmount(ocr))text=ocr;else text+='\n'+ocr}finally{await worker.terminate()}
+ }
+ return text;
+}
+async function invoiceTextFromImage(file,status){
+ if(!window.Tesseract)throw new Error('No se ha podido cargar el lector OCR. Comprueba tu conexión e inténtalo de nuevo.');
+ status.textContent='Reconociendo el texto de la imagen…';
+ const worker=await Tesseract.createWorker('spa');
+ try{const result=await worker.recognize(file);return result.data.text}finally{await worker.terminate()}
+}
+function initInvoiceDocumentUpload(){
+ const configs=[
+  {input:'invoice-document',drop:'invoice-document-drop',status:'invoice-document-status',period:'invoice-bill-period',preview:'invoice-document-result',target:'smart-current',targetKwh:null,state:'smartInvoiceExtraction',kind:'telecom'},
+  {input:'energy-document',drop:'energy-document-drop',status:'energy-document-status',period:'energy-bill-period',preview:'energy-document-result',target:'energy-smart-current',targetKwh:'energy-smart-kwh',state:'energyInvoiceExtraction',kind:'energy'}
+ ];
+ configs.forEach(cfg=>{
+  const input=document.getElementById(cfg.input),drop=document.getElementById(cfg.drop),status=document.getElementById(cfg.status),preview=document.getElementById(cfg.preview),period=document.getElementById(cfg.period);
+  if(!input||!drop||!status||input.dataset.ready)return;input.dataset.ready='1';
+  const reset=()=>{window[cfg.state]=null;if(preview)preview.textContent=''};
+  const handle=async file=>{
+   if(!file)return;reset();
+   const ext=(file.name.split('.').pop()||'').toLowerCase(),isPdf=file.type==='application/pdf'||ext==='pdf',isImage=/^(jpg|jpeg|png|webp)$/.test(ext)||/^image\/(jpeg|png|webp)$/.test(file.type);
+   if(!isPdf&&!isImage){status.textContent='Formato no compatible. Selecciona un PDF, JPG, PNG o WEBP.';input.value='';return}
+   if(file.size>15*1024*1024){status.textContent='El documento supera 15 MB. Selecciona un archivo más pequeño.';input.value='';return}
+   if(file.size===0){status.textContent='El archivo está vacío. Selecciona otro documento.';input.value='';return}
+   status.textContent='Analizando '+file.name+' en este dispositivo…';
+   drop.classList.add('is-reading');
+   try{
+    const text=isPdf?await invoiceTextFromPdf(file,status):await invoiceTextFromImage(file,status);
+    const amount=invoiceParseAmount(text),kwh=cfg.kind==='energy'?invoiceParseKwh(text):null;
+    const periodMonths=Math.max(1,Number(period?.value)||1);
+    const extracted={fileName:file.name,amount:amount?.value??null,amountLine:amount?.line||'',kwh:kwh?.value??null,periodMonths,at:new Date().toISOString()};
+    window[cfg.state]=extracted;
+    const target=document.getElementById(cfg.target);
+    if(amount&&target)target.value=(amount.value/periodMonths).toFixed(2);
+    if(kwh&&cfg.targetKwh){const kwhTarget=document.getElementById(cfg.targetKwh);if(kwhTarget)kwhTarget.value=(kwh.value/periodMonths).toFixed(2)}
+    if(preview){
+     preview.textContent='';
+     const card=document.createElement('div');card.className='invoice-extract-result';
+     const icon=document.createElement('span');icon.className='invoice-extract-icon';icon.innerHTML='<i class="fa-solid fa-file-circle-check"></i>';
+     const body=document.createElement('div');body.className='min-w-0 flex-1';
+     const name=document.createElement('b');name.className='block text-sm';name.textContent=file.name;
+     const detail=document.createElement('p');detail.className='text-xs muted mt-1';
+     detail.textContent=amount?'Total detectado: '+euro(amount.value)+' por factura · promedio introducido: '+euro(amount.value/periodMonths)+'/mes'+(kwh?' · consumo: '+kwh.value+' kWh':''):'No he encontrado un total con suficiente confianza. Puedes introducirlo manualmente.'+(kwh?' Consumo detectado: '+kwh.value+' kWh.':'');
+     const confirm=document.createElement('p');confirm.className='text-[11px] font-bold mt-2';confirm.textContent=amount?'He rellenado el gasto automáticamente. Revisa que el importe y el periodo sean correctos.':'Revisa el documento y escribe el total en el campo de gasto.';
+     body.append(name,detail,confirm);card.append(icon,body);preview.append(card);
+    }
+    status.textContent=amount?'Documento leído. Comprueba el importe detectado antes de generar tu estudio.':'He podido leer el documento, pero no he identificado claramente el total. Puedes completar el importe manualmente.';
+   }catch(error){status.textContent=(error&&error.message)||'No se ha podido analizar el documento. Puedes introducir los datos manualmente.'}
+   finally{drop.classList.remove('is-reading')}
+  };
+  input.addEventListener('change',()=>handle(input.files?.[0]));
+  ['dragenter','dragover'].forEach(name=>drop.addEventListener(name,event=>{event.preventDefault();drop.classList.add('is-dragover')}));
+  ['dragleave','drop'].forEach(name=>drop.addEventListener(name,event=>{event.preventDefault();drop.classList.remove('is-dragover')}));
+  drop.addEventListener('drop',event=>handle(event.dataTransfer?.files?.[0]));
+  drop.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();input.click()}});
+  period?.addEventListener('change',()=>{
+   const state=window[cfg.state];if(!state||!Number.isFinite(state.amount))return;
+   const months=Math.max(1,Number(period.value)||1);state.periodMonths=months;
+   const target=document.getElementById(cfg.target);if(target)target.value=(state.amount/months).toFixed(2);
+   if(state.kwh&&cfg.targetKwh){const targetKwh=document.getElementById(cfg.targetKwh);if(targetKwh)targetKwh.value=(state.kwh/months).toFixed(2)}
+   status.textContent='Promedio recalculado para '+months+' mes(es). Comprueba el importe antes de generar el estudio.';
+  });
+ });
+}
+function initDemoEnhancements(){demoEnhanceReviews();demoInvoiceBuilder();demoEnergyInvoice();initInvoiceDocumentUpload();demoSpinPhone();initInteractiveVisuals();demoAppointmentRequest()}
 document.addEventListener('DOMContentLoaded',initDemoEnhancements);

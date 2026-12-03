@@ -204,3 +204,20 @@
 .feature-card:hover .feature-icon{transform:rotate(-7deg) scale(1.08);transition:transform .2s}
 .review-demo-published{border:1px solid #bfdbfe;background:linear-gradient(145deg,#fff,#f1f7ff)}
 .dark-mode .review-demo-published{background:linear-gradient(145deg,#14243a,#172944);border-color:#35577e}
+
+/* Adjuntar y analizar facturas localmente */
+.invoice-upload-card{border:1px solid #dbeafe;border-radius:20px;padding:17px;background:linear-gradient(145deg,#f8fbff,#eff6ff)}
+.invoice-upload-symbol{width:42px;height:42px;flex:0 0 42px;border-radius:13px;display:grid;place-items:center;background:#dbeafe;color:#1d4ed8;font-size:17px}
+.invoice-upload-symbol.energy{background:#dcfce7;color:#15803d}
+.invoice-document-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:132px;padding:18px;border:2px dashed #9bb9e7;border-radius:16px;background:rgba(255,255,255,.82);text-align:center;cursor:pointer;transition:background .2s,border-color .2s,transform .2s}
+.invoice-document-drop>i{font-size:23px;color:#2563eb}.invoice-document-drop b{font-size:13px;color:#173b77}.invoice-document-drop span{font-size:10px;color:#64748b}
+.invoice-document-drop:hover,.invoice-document-drop.is-dragover{border-color:#2563eb;background:#eaf3ff;transform:translateY(-1px)}
+.invoice-document-drop.is-reading{border-color:#0f766e;background:#ecfdf5;pointer-events:none}
+.invoice-document-drop:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}
+.invoice-extract-result{display:flex;align-items:flex-start;gap:12px;padding:13px;border:1px solid #bfdbfe;background:#fff;border-radius:14px}
+.invoice-extract-icon{width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:grid;place-items:center;background:#dcfce7;color:#15803d}
+.dark-mode .invoice-upload-card{background:linear-gradient(145deg,#172944,#13243b);border-color:#2a4568}
+.dark-mode .invoice-document-drop{background:#13243b;border-color:#41628a}
+.dark-mode .invoice-document-drop b{color:#dbeafe}
+.dark-mode .invoice-extract-result{background:#13243b;border-color:#35577e}
+@media(max-width:640px){.invoice-upload-card{padding:13px}.invoice-document-drop{min-height:118px}}
